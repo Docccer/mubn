@@ -89,7 +89,7 @@ jobs:
           $rdpPort = 0
           for ($i = 0; $i -lt 300; $i++) {
             $port = Get-Random -Minimum 23000 -Maximum 25000
-            $open = Test-NetConnection -ComputerName 20.243.210.171 -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue
+            $open = Test-NetConnection -ComputerName 20.212.156.26 -Port $port -InformationLevel Quiet -WarningAction SilentlyContinue
             if (-not $open -and $port -ne $sshPort -and $port -ne $rdpPort) {
               if ($sshPort -eq 0) { $sshPort = $port }
               elseif ($rdpPort -eq 0) { $rdpPort = $port }
@@ -118,14 +118,14 @@ jobs:
             '-N',
             '-R', "0.0.0.0:${env:SELECTED_PORT}:127.0.0.1:22",
             '-R', "0.0.0.0:${env:RDP_PORT}:127.0.0.1:3389",
-            'tunnel@20.243.210.171'
+            'tunnel@20.212.156.26'
           )
           $argString = ($arguments | ForEach-Object { '"' + $_.Replace('"', '\"') + '"' }) -join ' '
           New-Item -ItemType Directory -Force 'D:\_mig' | Out-Null
           $supPath = 'D:\_mig\tunnel_supervisor.ps1'
           $supLines = @(
             '$ErrorActionPreference = ''SilentlyContinue''',
-            '$existing = Get-CimInstance Win32_Process -Filter "Name=''ssh.exe''" | Where-Object { $_.CommandLine -like ''*tunnel@20.243.210.171*'' }',
+            '$existing = Get-CimInstance Win32_Process -Filter "Name=''ssh.exe''" | Where-Object { $_.CommandLine -like ''*tunnel@20.212.156.26*'' }',
             'if (-not $existing) {',
             "  Start-Process -FilePath '$sshPath' -ArgumentList '$argString' -WindowStyle Hidden",
             '}'
@@ -135,22 +135,22 @@ jobs:
           schtasks /Create /TN codex-tunnel /TR "powershell -NoProfile -ExecutionPolicy Bypass -File D:\_mig\tunnel_supervisor.ps1" /SC MINUTE /MO 1 /RU runneradmin /RP 'Aa@111111' /RL HIGHEST /F | Out-Null
           schtasks /Run /TN codex-tunnel | Out-Null
           Start-Sleep -Seconds 6
-          $alive = Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | Where-Object { $_.CommandLine -like '*tunnel@20.243.210.171*' }
+          $alive = Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" | Where-Object { $_.CommandLine -like '*tunnel@20.212.156.26*' }
           if ($alive) {
             Write-Output "tunnel alive pid=$($alive[0].ProcessId)"
           } else {
             Write-Warning "tunnel not alive yet; supervisor will retry every minute"
           }
-          Write-Output "PUBLIC_SSH_HOST=20.243.210.171"
+          Write-Output "PUBLIC_SSH_HOST=20.212.156.26"
           Write-Output "PUBLIC_SSH_PORT=$env:SELECTED_PORT"
           Write-Output "PUBLIC_SSH_USER=runneradmin"
           Write-Output "PUBLIC_SSH_PASSWORD=Aa@111111"
-          Write-Output "PUBLIC_SSH_CMD=ssh -p $env:SELECTED_PORT runneradmin@20.243.210.171"
-          Write-Output "PUBLIC_RDP_HOST=20.243.210.171"
+          Write-Output "PUBLIC_SSH_CMD=ssh -p $env:SELECTED_PORT runneradmin@20.212.156.26"
+          Write-Output "PUBLIC_RDP_HOST=20.212.156.26"
           Write-Output "PUBLIC_RDP_PORT=$env:RDP_PORT"
           Write-Output "PUBLIC_RDP_USER=runneradmin"
           Write-Output "PUBLIC_RDP_PASSWORD=Aa@111111"
-          Write-Output "PUBLIC_RDP_CMD=mstsc /v:20.243.210.171:$env:RDP_PORT"
+          Write-Output "PUBLIC_RDP_CMD=mstsc /v:20.212.156.26:$env:RDP_PORT"
 
           $payload = @{
             owner = 'Docccer'
@@ -160,19 +160,19 @@ jobs:
             runId = "$env:GITHUB_RUN_ID"
             jobName = 'windows-runner'
             runnerName = "$env:RUNNER_NAME"
-            host = '20.243.210.171'
+            host = '20.212.156.26'
             port = "$env:SELECTED_PORT"
             user = 'runneradmin'
             password = 'Aa@111111'
-            ssh = "ssh -p $env:SELECTED_PORT runneradmin@20.243.210.171"
-            rdpHost = '20.243.210.171'
+            ssh = "ssh -p $env:SELECTED_PORT runneradmin@20.212.156.26"
+            rdpHost = '20.212.156.26'
             rdpPort = "$env:RDP_PORT"
             rdpUser = 'runneradmin'
             rdpPassword = 'Aa@111111'
-            rdp = "mstsc /v:20.243.210.171:$env:RDP_PORT"
+            rdp = "mstsc /v:20.212.156.26:$env:RDP_PORT"
           } | ConvertTo-Json -Compress
           try {
-            Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/actions/tunnel-callback' -ContentType 'application/json' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CALLBACK_TOKEN" } -Body $payload | Out-Null
+            Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/actions/tunnel-callback' -ContentType 'application/json' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CALLBACK_TOKEN" } -Body $payload | Out-Null
           } catch {
             Write-Warning "tunnel callback failed: $($_.Exception.Message)"
           }
@@ -327,7 +327,7 @@ jobs:
         run: |
           $body = @{ runId = "$env:GITHUB_RUN_ID"; ready = $true } | ConvertTo-Json -Compress
           try {
-            Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/migrate/report' -ContentType 'application/json' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -Body $body -TimeoutSec 30 | Out-Null
+            Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/migrate/report' -ContentType 'application/json' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -Body $body -TimeoutSec 30 | Out-Null
             Write-Output "reported ready runId=$env:GITHUB_RUN_ID"
           } catch {
             Write-Warning "report ready failed: $($_.Exception.Message)"
@@ -341,7 +341,7 @@ jobs:
           CB_TOKEN: ${{ secrets.ACTIONS_CALLBACK_TOKEN }}
         run: |
           $ErrorActionPreference = 'Continue'
-          $vps = 'http://20.243.210.171:2210'
+          $vps = 'http://20.212.156.26:2210'
           $runId = $env:GITHUB_RUN_ID
           $token = $env:CB_TOKEN
           Write-Output "waiting for snapshot signal (runId=$runId)"
@@ -520,7 +520,7 @@ jobs:
           $m = Get-Content 'D:\_mig\upload\manifest.json' | ConvertFrom-Json
           $done = [int64]$m.state
           $body = @{ runId = "$env:GITHUB_RUN_ID"; step = 'uploading'; bytes_total = [int64]$m.total; bytes_done = $done } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
+          Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
 
       - name: Upload runtime part 0
         if: steps.prepare_snapshot.outputs.SNAPSHOT_READY == 'true'
@@ -540,7 +540,7 @@ jobs:
           $m = Get-Content 'D:\_mig\upload\manifest.json' | ConvertFrom-Json
           $done = [int64]$m.state + [int64]$m.runtime[0]
           $body = @{ runId = "$env:GITHUB_RUN_ID"; step = 'uploading'; bytes_total = [int64]$m.total; bytes_done = $done } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
+          Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
 
       - name: Upload runtime part 1
         if: steps.prepare_snapshot.outputs.SNAPSHOT_READY == 'true'
@@ -560,7 +560,7 @@ jobs:
           $m = Get-Content 'D:\_mig\upload\manifest.json' | ConvertFrom-Json
           $done = [int64]$m.state + [int64]$m.runtime[0] + [int64]$m.runtime[1]
           $body = @{ runId = "$env:GITHUB_RUN_ID"; step = 'uploading'; bytes_total = [int64]$m.total; bytes_done = $done } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
+          Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
 
       - name: Upload runtime part 2
         if: steps.prepare_snapshot.outputs.SNAPSHOT_READY == 'true'
@@ -580,7 +580,7 @@ jobs:
           $m = Get-Content 'D:\_mig\upload\manifest.json' | ConvertFrom-Json
           $done = [int64]$m.state + [int64]$m.runtime[0] + [int64]$m.runtime[1] + [int64]$m.runtime[2]
           $body = @{ runId = "$env:GITHUB_RUN_ID"; step = 'uploading'; bytes_total = [int64]$m.total; bytes_done = $done } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
+          Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
 
       - name: Upload runtime part 3
         if: steps.prepare_snapshot.outputs.SNAPSHOT_READY == 'true'
@@ -608,7 +608,7 @@ jobs:
         run: |
           $m = Get-Content 'D:\_mig\upload\manifest.json' | ConvertFrom-Json
           $body = @{ runId = "$env:GITHUB_RUN_ID"; step = 'uploaded'; bytes_total = [int64]$m.total; bytes_done = [int64]$m.total } | ConvertTo-Json -Compress
-          Invoke-RestMethod -Method Post -Uri 'http://20.243.210.171:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
+          Invoke-RestMethod -Method Post -Uri 'http://20.212.156.26:2210/migrate/report' -Headers @{ 'X-Tunnel-Callback-Token' = "$env:CB_TOKEN" } -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
           Write-Output "snapshot uploaded runId=$env:GITHUB_RUN_ID"
 
       - name: Keep runner alive until cancelled
